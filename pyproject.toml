@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "nom-de-broom"
 version = "0.3.0"
-description = "Clean, parse, and deduplicate lists of dirty human names"
+description = "Clean, parse and deduplicate messy lists of people's names in Python or from CSV files"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -36,6 +36,8 @@ llm = ["batchlane"]
 Homepage = "https://github.com/appeler/nom-de-broom"
 Repository = "https://github.com/appeler/nom-de-broom"
 Issues = "https://github.com/appeler/nom-de-broom/issues"
+Documentation = "https://appeler.github.io/nom-de-broom/"
+Changelog = "https://github.com/appeler/nom-de-broom/blob/master/CHANGELOG.md"
 
 [project.scripts]
 nom-de-broom = "nom_de_broom.cli:main"
