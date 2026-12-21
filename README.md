@@ -1,4 +1,4 @@
-# Nom de Broom
+# nom-de-broom: clean, parse and deduplicate messy lists of names
 
 [![CI](https://github.com/appeler/nom-de-broom/actions/workflows/ci.yml/badge.svg)](https://github.com/appeler/nom-de-broom/actions/workflows/ci.yml)
 [![Docs](https://github.com/appeler/nom-de-broom/actions/workflows/docs.yml/badge.svg)](https://github.com/appeler/nom-de-broom/actions/workflows/docs.yml)
