@@ -139,3 +139,31 @@ def test_existing_export_keeps_access_mode(tmp_path):
     destination.chmod(0o640)
     clean_csv(source, destination)
     assert stat.S_IMODE(destination.stat().st_mode) == 0o640
+
+
+@pytest.mark.parametrize("regular_file", [False, True])
+def test_bad_parent_never_redirects_export(tmp_path, regular_file):
+    source = tmp_path / "input.csv"
+    source.write_text("Name\nJane Smith\n")
+    previous = tmp_path / "result.csv"
+    previous.write_bytes(b"previous")
+    parent = tmp_path / "invalid"
+    if regular_file:
+        parent.write_bytes(b"file")
+    before = set(tmp_path.iterdir())
+    with pytest.raises((NotADirectoryError, FileNotFoundError)):
+        clean_csv(source, parent / ".." / previous.name)
+    assert previous.read_bytes() == b"previous"
+    assert set(tmp_path.iterdir()) == before
+
+
+def test_dangling_output_link_is_left_intact(tmp_path):
+    source = tmp_path / "input.csv"
+    source.write_text("Name\nJane Smith\n")
+    link = tmp_path / "latest.csv"
+    target = tmp_path / "missing.csv"
+    link.symlink_to(target)
+    with pytest.raises(FileNotFoundError):
+        clean_csv(source, link)
+    assert link.is_symlink()
+    assert not target.exists()

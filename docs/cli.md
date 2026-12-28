@@ -52,8 +52,8 @@ for row in iter_clean_csv("voters.csv", col="Name"):
 The command and `clean_csv` write a temporary file in the destination directory.
 They replace the destination only after the last row is written and the file
 closes successfully. The input and output must be different files, even if
-they have different paths. An existing output symlink points to the file
-that will be replaced. On POSIX systems, an existing destination keeps its
+they have different paths. An output symlink must point to an existing file. The cleaner
+replaces the target and leaves the link intact. On POSIX systems, an existing destination keeps its
 read, write and execute permission bits. New exports are private to their
 owner. Replacement creates a new file, so ownership and custom access
 control lists may change.

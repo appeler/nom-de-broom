@@ -241,7 +241,11 @@ def clean_csv(
         raise ValueError("chunk_size must be at least 1")
 
     in_path = Path(infile)
-    out_path = Path(outfile).resolve()
+    requested = Path(outfile)
+    # A non-strict resolve can silently remove a missing directory before "..".
+    out_path = requested.parent.resolve(strict=True) / requested.name
+    if out_path.is_symlink():
+        out_path = out_path.resolve(strict=True)
     access_mode = None
     if out_path.exists():
         if in_path.samefile(out_path):
