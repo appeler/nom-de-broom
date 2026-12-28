@@ -53,7 +53,10 @@ The command and `clean_csv` write a temporary file in the destination directory.
 They replace the destination only after the last row is written and the file
 closes successfully. The input and output must be different files, even if
 they have different paths. An existing output symlink points to the file
-that will be replaced.
+that will be replaced. On POSIX systems, an existing destination keeps its
+read, write and execute permission bits. New exports are private to their
+owner. Replacement creates a new file, so ownership and custom access
+control lists may change.
 
 Each input header must be unique. Both CSV helpers keep the source columns.
 If an input column has the same name as a generated field, the generated

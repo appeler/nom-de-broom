@@ -1,6 +1,7 @@
 """Core name cleaning, parsing, and streaming CSV functions."""
 
 import csv
+import os
 from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
 from dataclasses import replace
@@ -241,11 +242,14 @@ def clean_csv(
 
     in_path = Path(infile)
     out_path = Path(outfile).resolve()
+    access_mode = None
     if out_path.exists():
         if in_path.samefile(out_path):
             raise ValueError("infile and outfile must be different paths")
         if not out_path.is_file():
             raise ValueError("outfile must be a regular file")
+        if os.name == "posix":
+            access_mode = out_path.stat().st_mode & 0o777
 
     with in_path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
@@ -279,6 +283,8 @@ def clean_csv(
             for out_row in row_iter:
                 writer.writerow(out_row)
                 written += 1
+        if access_mode is not None:
+            pending.chmod(access_mode)
         pending.replace(out_path)
 
     return written

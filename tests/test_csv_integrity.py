@@ -1,6 +1,8 @@
 """Regression tests for the CSV reader and destination file."""
 
 import csv
+import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -126,3 +128,14 @@ def test_refuse_directory_as_destination(tmp_path):
     src.write_text("Name\nJane Smith\n")
     with pytest.raises(ValueError, match="regular file"):
         clean_csv(src, tmp_path)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX access modes")
+def test_existing_export_keeps_access_mode(tmp_path):
+    source = tmp_path / "input.csv"
+    source.write_text("Name\nJane Smith\n", encoding="utf-8")
+    destination = tmp_path / "output.csv"
+    destination.write_text("previous\n", encoding="utf-8")
+    destination.chmod(0o640)
+    clean_csv(source, destination)
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o640
