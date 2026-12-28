@@ -25,7 +25,7 @@ Before running a parser, walk through five questions about your column:
 4. **What downstream key do you need?**
    - **U.S. Census / WRU lookup**: use `census_last` (`DELACRUZ`, `GARCIALOPEZ`) and fall back to `surname_parts` (`('GARCIA', 'LOPEZ')`, `('CARABALLO', 'SANTIAGO')`).
    - **Deduplication vs. corpus search**: `canonicalize_first_name` only collapses unambiguous nicknames (`Bob → ROBERT`, `Pepe → JOSE`) and leaves ambiguous ones (`Al`, `Pat`, `Beto`) untouched. For full multilingual Kaikki/Wiktionary coverage with orthogonal `is_archaic` and `dedup_safe` flags, build and load via `scripts/build_hypocorisms.py` + `load_hypocorisms_csv()`.
-5. **How big is the file?** `clean_names()` deduplicates unique inputs before calling any parser backend, and `iter_clean_csv(..., chunk_size=10_000)` streams multi-million-row CSVs in bounded memory.
+5. **How big is the file?** `clean_names()` deduplicates unique inputs before calling any parser backend, and `iter_clean_csv(..., chunk_size=10_000)` parses one chunk at a time. Deduplication keeps one key per distinct name. Use `include_all=True` to skip it.
 
 ## Related packages
 
@@ -105,6 +105,13 @@ cascade = CascadeBackend(escalator=llm)
 results = clean_names(["HALL, GUS", "Angelica Caraballo Santiago"], parser=cascade)
 print(cascade.last_batch_stats)
 ```
+
+### CSV output
+
+`clean_csv` replaces the destination only after the entire CSV has been written.
+It preserves input columns. If the input already has a `uniqid`, the new row
+numbers appear in `ParsedID`. See the [CSV guide](docs/cli.md) for other
+overlapping headers.
 
 ### Names with a labeled relative
 

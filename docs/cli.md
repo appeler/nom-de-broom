@@ -25,10 +25,10 @@ Options:
 
 ## Python streaming API
 
-- **`clean_csv(infile, outfile, ...)`** streams `infile` directly to `outfile`
+- **`clean_csv(infile, outfile, ...)`** reads `infile`
   in chunks of `chunk_size` rows and returns the number of rows written (`int`).
-  Pass `include_all=True` (`--all`) for strictly `O(chunk_size)` memory;
-  default deduplication retains `O(unique keys)` seen tuples in memory.
+  Pass `include_all=True` (`--all`) for strictly `O(chunk_size)` memory.
+  Default deduplication retains `O(unique keys)` seen tuples in memory.
 - **`iter_clean_csv(infile, ...)`** yields cleaned row dictionaries lazily one
   at a time for custom downstream pipelines.
 
@@ -46,6 +46,26 @@ rows_written = clean_csv(
 for row in iter_clean_csv("voters.csv", col="Name"):
     ...
 ```
+
+## Files and column names
+
+The command and `clean_csv` write a temporary file in the destination directory.
+They replace the destination only after the last row is written and the file
+closes successfully. The input and output must be different files, even if
+they have different paths. An existing output symlink points to the file
+that will be replaced.
+
+Each input header must be unique. Both CSV helpers keep the source columns.
+If an input column has the same name as a generated field, the generated
+field gains a `Parsed` prefix until its name is unique. If the input has a
+`uniqid`, generated row numbers start with the heading `ParsedID`.
+
+| Name | uniqid | FirstName | ParsedID | ParsedFirstName |
+| --- | --- | --- | --- | --- |
+| Jane Smith | 009 | Jane | 1 | JANE |
+
+This example shows selected columns. With `--all`, the cleaner keeps duplicate
+names as separate rows and numbers them individually.
 
 ## Relatives in CSV output
 

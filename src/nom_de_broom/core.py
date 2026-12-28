@@ -2,9 +2,11 @@
 
 import csv
 from collections.abc import Iterable, Iterator
+from contextlib import ExitStack
 from dataclasses import replace
 from itertools import islice
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from nom_de_broom.hygiene import HygieneResult, normalize_raw_name
 from nom_de_broom.hypocorisms import HypocorismTable, get_hypocorism_table
@@ -19,15 +21,19 @@ OUTPUT_COLUMNS = [
     "RomanNumeral",
     "Title",
     "Suffix",
+    "Relation",
+    "Relative",
 ]
 
 
-def _relative_headers(source_columns: list[str]) -> dict[str, str]:
-    """Keep existing CSV columns, including a separately recorded relative."""
+def _output_headers(source: list[str]) -> dict[str, str]:
+    """Preserve source fields, even when a previous export supplied them."""
+    if len(source) != len(set(source)):
+        raise ValueError("Duplicate column names in the input CSV")
     names = {}
-    for key in ("Relation", "Relative"):
-        column = key
-        while column in source_columns:
+    for key in OUTPUT_COLUMNS:
+        column = "ParsedID" if key == "uniqid" and key in source else key
+        while column in source:
             column = "Parsed" + column
         names[key] = column
     return names
@@ -129,8 +135,9 @@ def clean_names(
     grouped: list[list[CleanedName]] = []
     offset = 0
     for count in counts:
-        grouped.append(parsed_flat[offset : offset + count])
-        offset += count
+        end = offset + count
+        grouped.append(parsed_flat[offset:end])
+        offset = end
     return grouped
 
 
@@ -145,7 +152,7 @@ def iter_clean_csv(
     hypocorisms: HypocorismTable | None = None,
     chunk_size: int = 10_000,
 ) -> Iterator[dict[str, str | int]]:
-    """Stream-clean a CSV file in bounded-memory chunks, yielding output rows."""
+    """Yield rows in batches, storing one key per unique name when deduplicating."""
     if chunk_size < 1:
         raise ValueError("chunk_size must be at least 1")
 
@@ -163,9 +170,9 @@ def iter_clean_csv(
         reader = csv.DictReader(f)
         if reader.fieldnames is None or col not in reader.fieldnames:
             raise KeyError(f"Column {col!r} not found in {in_path}")
-        source_columns = [c for c in reader.fieldnames if c not in OUTPUT_COLUMNS]
+        source_columns = list(reader.fieldnames)
 
-        relative_headers = _relative_headers(source_columns)
+        headers = _output_headers(source_columns)
 
         while True:
             chunk = list(islice(reader, chunk_size))
@@ -189,8 +196,8 @@ def iter_clean_csv(
                     parsed = cleaned.to_output_dict()
                     yield {
                         **{c: row.get(c) or "" for c in source_columns},
-                        "uniqid": rowid,
-                        **{relative_headers.get(k, k): v for k, v in parsed.items()},
+                        headers["uniqid"]: rowid,
+                        **{headers[k]: v for k, v in parsed.items()},
                     }
 
 
@@ -206,7 +213,7 @@ def clean_csv(
     hypocorisms: HypocorismTable | None = None,
     chunk_size: int = 10_000,
 ) -> int:
-    """Stream-clean a CSV file directly to ``outfile`` in bounded memory.
+    """Write a temporary CSV beside ``outfile`` and replace it only on success.
 
     Args:
         infile: Path to the input CSV file.
@@ -226,27 +233,26 @@ def clean_csv(
 
     Raises:
         KeyError: If ``col`` is not present in ``infile``.
-        ValueError: If ``chunk_size < 1`` or ``infile`` and ``outfile`` resolve
-            to the same file.
+        ValueError: If the chunk size is invalid, headers repeat, the paths
+            identify the same file, or the destination is not a regular file.
     """
     if chunk_size < 1:
         raise ValueError("chunk_size must be at least 1")
 
     in_path = Path(infile)
-    out_path = Path(outfile)
-    if in_path.resolve() == out_path.resolve():
-        raise ValueError("infile and outfile must be different paths")
+    out_path = Path(outfile).resolve()
+    if out_path.exists():
+        if in_path.samefile(out_path):
+            raise ValueError("infile and outfile must be different paths")
+        if not out_path.is_file():
+            raise ValueError("outfile must be a regular file")
 
     with in_path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         if reader.fieldnames is None or col not in reader.fieldnames:
             raise KeyError(f"Column {col!r} not found in {in_path}")
-        source_columns = [c for c in reader.fieldnames if c not in OUTPUT_COLUMNS]
-        fieldnames = [
-            *source_columns,
-            *OUTPUT_COLUMNS,
-            *_relative_headers(source_columns).values(),
-        ]
+        source_columns = list(reader.fieldnames)
+        fieldnames = [*source_columns, *_output_headers(source_columns).values()]
 
     row_iter = iter_clean_csv(
         infile=in_path,
@@ -260,11 +266,19 @@ def clean_csv(
     )
 
     written = 0
-    with out_path.open("w", encoding="utf-8", newline="") as of:
-        writer = csv.DictWriter(of, fieldnames=fieldnames)
-        writer.writeheader()
-        for out_row in row_iter:
-            writer.writerow(out_row)
-            written += 1
+    # A backend can fail after any chunk. Close the file before replacing
+    # the destination so a failed flush also leaves the old export intact.
+    with ExitStack() as cleanup:
+        with NamedTemporaryFile(
+            mode="w", dir=out_path.parent, encoding="utf-8", newline="", delete=False
+        ) as output:
+            pending = Path(output.name)
+            cleanup.callback(pending.unlink, missing_ok=True)
+            writer = csv.DictWriter(output, fieldnames=fieldnames)
+            writer.writeheader()
+            for out_row in row_iter:
+                writer.writerow(out_row)
+                written += 1
+        pending.replace(out_path)
 
     return written

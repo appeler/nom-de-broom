@@ -2,6 +2,13 @@
 
 All notable changes to Nom de Broom are documented in this file.
 
+## Unreleased
+
+- Preserve existing exports if CSV processing fails and reject input and
+  output paths that refer to the same file.
+- Keep source IDs and name fields. Use distinct headings for generated
+  fields on collisions and reject duplicate input headings.
+
 ## [0.3.0] - 2026-12-01
 
 ### First PyPI release
