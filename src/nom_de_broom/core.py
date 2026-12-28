@@ -2,6 +2,7 @@
 
 import csv
 import os
+import stat
 from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
 from dataclasses import replace
@@ -234,6 +235,7 @@ def clean_csv(
 
     Raises:
         KeyError: If ``col`` is not present in ``infile``.
+        NotADirectoryError: If the output parent is a regular file.
         ValueError: If the chunk size is invalid, headers repeat, the paths
             identify the same file, or the destination is not a regular file.
     """
@@ -242,10 +244,14 @@ def clean_csv(
 
     in_path = Path(infile)
     requested = Path(outfile)
-    # A non-strict resolve can silently remove a missing directory before "..".
-    out_path = requested.parent.resolve(strict=True) / requested.name
-    if out_path.is_symlink():
-        out_path = out_path.resolve(strict=True)
+    # Ask the filesystem to traverse ".." before normalizing the path.
+    if not stat.S_ISDIR(requested.parent.stat().st_mode):
+        raise NotADirectoryError(requested.parent)
+    if requested.is_symlink():
+        requested.stat()
+        out_path = requested.resolve(strict=True)
+    else:
+        out_path = requested.parent.resolve(strict=True) / requested.name
     access_mode = None
     if out_path.exists():
         if in_path.samefile(out_path):
