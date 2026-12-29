@@ -58,7 +58,14 @@ read, write and execute permission bits. New exports are private to their
 owner. Replacement creates a new file, so ownership and custom access
 control lists may change.
 
-Each input header must be unique. Both CSV helpers keep the source columns.
+Each input header must be unique. Both CSV helpers use Python's strict CSV
+reader. They fill missing trailing fields with empty strings.
+For example, under `Name,uniqid`, write `"Smith, Jane",001` to keep the comma
+inside the name or `Jane Smith,` to leave the ID empty. An unquoted extra
+comma that adds a field or an unterminated quote stops the export and leaves
+the previous file intact.
+
+Both CSV helpers keep the source columns.
 If an input column has the same name as a generated field, the generated
 field gains a `Parsed` prefix until its name is unique. If the input has a
 `uniqid`, generated row numbers start with the heading `ParsedID`.

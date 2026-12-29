@@ -167,3 +167,33 @@ def test_dangling_output_link_is_left_intact(tmp_path):
         clean_csv(source, link)
     assert link.is_symlink()
     assert not target.exists()
+
+
+@pytest.mark.parametrize(
+    ("record", "error"),
+    [
+        ("Smith, Jane,001", ValueError),
+        ('"Jane Smith,001\nAlex Jones,002', csv.Error),
+    ],
+)
+def test_malformed_record_never_replaces_previous_export(tmp_path, record, error):
+    src = tmp_path / "names.csv"
+    src.write_text(f"Name,uniqid\nAlex Hall,000\n{record}\n")
+    dst = tmp_path / "result.csv"
+    dst.write_bytes(b"previous")
+    with pytest.raises(error):
+        clean_csv(src, dst, chunk_size=1)
+    assert dst.read_bytes() == b"previous"
+    assert set(tmp_path.iterdir()) == {src, dst}
+
+
+def test_quoted_commas_newlines_and_empty_fields_survive(tmp_path):
+    src = tmp_path / "names.csv"
+    src.write_text('Name,uniqid,Note\n"Smith, Jane",001,"a\nb"\nAlex Hall,002,\n')
+    first, second = iter_clean_csv(src, chunk_size=1)
+    assert (first["Name"], first["uniqid"], first["Note"]) == (
+        "Smith, Jane",
+        "001",
+        "a\nb",
+    )
+    assert (second["uniqid"], second["Note"]) == ("002", "")

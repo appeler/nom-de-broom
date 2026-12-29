@@ -143,6 +143,17 @@ def clean_names(
     return grouped
 
 
+def _checked_rows(reader: csv.DictReader) -> Iterator[dict[str, str]]:
+    for row in reader:
+        # DictReader puts surplus cells under None.
+        if None in row:
+            raise ValueError(
+                f"CSV record ending on line {reader.line_num} has more fields "
+                "than the header"
+            )
+        yield row
+
+
 def iter_clean_csv(
     infile: str | Path,
     col: str = "Name",
@@ -169,15 +180,16 @@ def iter_clean_csv(
     rowid = 0
 
     with in_path.open(encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
+        reader = csv.DictReader(f, strict=True)
         if reader.fieldnames is None or col not in reader.fieldnames:
             raise KeyError(f"Column {col!r} not found in {in_path}")
         source_columns = list(reader.fieldnames)
 
         headers = _output_headers(source_columns)
+        rows = _checked_rows(reader)
 
         while True:
-            chunk = list(islice(reader, chunk_size))
+            chunk = list(islice(rows, chunk_size))
             if not chunk:
                 break
             parsed_groups = clean_names(
@@ -236,8 +248,9 @@ def clean_csv(
     Raises:
         KeyError: If ``col`` is not present in ``infile``.
         NotADirectoryError: If the output parent is a regular file.
-        ValueError: If the chunk size is invalid, headers repeat, the paths
-            identify the same file, or the destination is not a regular file.
+        ValueError: If the chunk size is invalid, headers repeat, a row has extra
+            fields, the paths identify the same file, or the destination is not
+            a regular file.
     """
     if chunk_size < 1:
         raise ValueError("chunk_size must be at least 1")
@@ -262,7 +275,7 @@ def clean_csv(
             access_mode = out_path.stat().st_mode & 0o777
 
     with in_path.open(encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
+        reader = csv.DictReader(f, strict=True)
         if reader.fieldnames is None or col not in reader.fieldnames:
             raise KeyError(f"Column {col!r} not found in {in_path}")
         source_columns = list(reader.fieldnames)
