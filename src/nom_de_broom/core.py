@@ -1,14 +1,10 @@
 """Core name cleaning, parsing, and streaming CSV functions."""
 
 import csv
-import os
-import stat
 from collections.abc import Iterable, Iterator
-from contextlib import ExitStack
 from dataclasses import replace
 from itertools import islice
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from nom_de_broom.hygiene import HygieneResult, normalize_raw_name
 from nom_de_broom.hypocorisms import HypocorismTable, get_hypocorism_table
@@ -227,7 +223,7 @@ def clean_csv(
     hypocorisms: HypocorismTable | None = None,
     chunk_size: int = 10_000,
 ) -> int:
-    """Write a temporary CSV beside ``outfile`` and replace it only on success.
+    """Stream-clean a CSV file directly to ``outfile``.
 
     Args:
         infile: Path to the input CSV file.
@@ -247,32 +243,18 @@ def clean_csv(
 
     Raises:
         KeyError: If ``col`` is not present in ``infile``.
-        NotADirectoryError: If the output parent is a regular file.
-        ValueError: If the chunk size is invalid, headers repeat, a row has extra
-            fields, the paths identify the same file, or the destination is not
-            a regular file.
+        ValueError: If the chunk size or parser name is invalid, headers repeat,
+            a row has extra fields, or both paths point to the same file.
     """
     if chunk_size < 1:
         raise ValueError("chunk_size must be at least 1")
 
     in_path = Path(infile)
-    requested = Path(outfile)
-    # Ask the filesystem to traverse ".." before normalizing the path.
-    if not stat.S_ISDIR(requested.parent.stat().st_mode):
-        raise NotADirectoryError(requested.parent)
-    if requested.is_symlink():
-        requested.stat()
-        out_path = requested.resolve(strict=True)
-    else:
-        out_path = requested.parent.resolve(strict=True) / requested.name
-    access_mode = None
-    if out_path.exists():
-        if in_path.samefile(out_path):
-            raise ValueError("infile and outfile must be different paths")
-        if not out_path.is_file():
-            raise ValueError("outfile must be a regular file")
-        if os.name == "posix":
-            access_mode = out_path.stat().st_mode & 0o777
+    out_path = Path(outfile)
+    if out_path.exists() and in_path.samefile(out_path):
+        raise ValueError("infile and outfile must be different paths")
+    # Opening the output empties it, so catch a mistyped parser name first.
+    backend = resolve_parser(parser)
 
     with in_path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f, strict=True)
@@ -285,7 +267,7 @@ def clean_csv(
         infile=in_path,
         col=col,
         include_all=include_all,
-        parser=parser,
+        parser=backend,
         split_joint=split_joint,
         canonicalize_nicknames=canonicalize_nicknames,
         hypocorisms=hypocorisms,
@@ -293,21 +275,11 @@ def clean_csv(
     )
 
     written = 0
-    # A backend can fail after any chunk. Close the file before replacing
-    # the destination so a failed flush also leaves the old export intact.
-    with ExitStack() as cleanup:
-        with NamedTemporaryFile(
-            mode="w", dir=out_path.parent, encoding="utf-8", newline="", delete=False
-        ) as output:
-            pending = Path(output.name)
-            cleanup.callback(pending.unlink, missing_ok=True)
-            writer = csv.DictWriter(output, fieldnames=fieldnames)
-            writer.writeheader()
-            for out_row in row_iter:
-                writer.writerow(out_row)
-                written += 1
-        if access_mode is not None:
-            pending.chmod(access_mode)
-        pending.replace(out_path)
+    with out_path.open("w", encoding="utf-8", newline="") as of:
+        writer = csv.DictWriter(of, fieldnames=fieldnames)
+        writer.writeheader()
+        for out_row in row_iter:
+            writer.writerow(out_row)
+            written += 1
 
     return written

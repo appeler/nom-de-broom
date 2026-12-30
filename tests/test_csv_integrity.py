@@ -1,8 +1,6 @@
-"""Regression tests for the CSV reader and destination file."""
+"""Regression tests for reading and writing CSV files."""
 
 import csv
-import os
-import stat
 from pathlib import Path
 
 import pytest
@@ -11,9 +9,8 @@ from nom_de_broom import clean_csv, iter_clean_csv
 from nom_de_broom.parsers import NameparserBackend
 
 
-@pytest.mark.parametrize("existing", [False, True])
-def test_late_failure_never_publishes_partial_rows(tmp_path, existing):
-    class FailsAfterFirstChunk(NameparserBackend):
+def test_late_failure_keeps_finished_rows(tmp_path):
+    class FailsOnSecondChunk(NameparserBackend):
         calls = 0
 
         def parse_batch(self, items):
@@ -25,12 +22,10 @@ def test_late_failure_never_publishes_partial_rows(tmp_path, existing):
     src = tmp_path / "names.csv"
     src.write_text("Name\nJane Smith\nJosé García\n", encoding="utf-8")
     dst = tmp_path / "result.csv"
-    if existing:
-        dst.write_bytes(b"previous export\r\n")
-    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
     with pytest.raises(RuntimeError, match="second chunk"):
-        clean_csv(src, dst, chunk_size=1, parser=FailsAfterFirstChunk())
-    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+        clean_csv(src, dst, chunk_size=1, parser=FailsOnSecondChunk())
+    with dst.open(encoding="utf-8", newline="") as stream:
+        assert [row["Name"] for row in csv.DictReader(stream)] == ["Jane Smith"]
 
 
 def test_invalid_parser_preserves_output(tmp_path):
@@ -90,25 +85,6 @@ def test_duplicate_source_headers_do_not_drop_data(tmp_path):
     assert not dst.exists()
 
 
-def test_replace_failure_cleans_up(tmp_path, monkeypatch):
-    src = tmp_path / "names.csv"
-    src.write_text("Name\nJane Smith\n")
-    dst = tmp_path / "result.csv"
-    dst.write_bytes(b"previous")
-
-    def fail_replace(self, target):
-        assert self.parent == dst.parent
-        assert target == dst
-        assert b"JANE" in self.read_bytes()
-        raise PermissionError("cannot replace")
-
-    monkeypatch.setattr(Path, "replace", fail_replace)
-    with pytest.raises(PermissionError, match="cannot replace"):
-        clean_csv(src, dst)
-    assert dst.read_bytes() == b"previous"
-    assert set(tmp_path.iterdir()) == {src, dst}
-
-
 def test_header_only_input_and_output_symlink(tmp_path):
     src = tmp_path / "names.csv"
     src.write_text("Name,uniqid\n")
@@ -123,52 +99,6 @@ def test_header_only_input_and_output_symlink(tmp_path):
     assert header[:3] == ["Name", "uniqid", "ParsedID"]
 
 
-def test_refuse_directory_as_destination(tmp_path):
-    src = tmp_path / "names.csv"
-    src.write_text("Name\nJane Smith\n")
-    with pytest.raises(ValueError, match="regular file"):
-        clean_csv(src, tmp_path)
-
-
-@pytest.mark.skipif(os.name != "posix", reason="POSIX access modes")
-def test_existing_export_keeps_access_mode(tmp_path):
-    source = tmp_path / "input.csv"
-    source.write_text("Name\nJane Smith\n", encoding="utf-8")
-    destination = tmp_path / "output.csv"
-    destination.write_text("previous\n", encoding="utf-8")
-    destination.chmod(0o640)
-    clean_csv(source, destination)
-    assert stat.S_IMODE(destination.stat().st_mode) == 0o640
-
-
-@pytest.mark.parametrize("regular_file", [False, True])
-def test_bad_parent_never_redirects_export(tmp_path, regular_file):
-    source = tmp_path / "input.csv"
-    source.write_text("Name\nJane Smith\n")
-    previous = tmp_path / "result.csv"
-    previous.write_bytes(b"previous")
-    parent = tmp_path / "invalid"
-    if regular_file:
-        parent.write_bytes(b"file")
-    before = set(tmp_path.iterdir())
-    with pytest.raises((NotADirectoryError, FileNotFoundError)):
-        clean_csv(source, parent / ".." / previous.name)
-    assert previous.read_bytes() == b"previous"
-    assert set(tmp_path.iterdir()) == before
-
-
-def test_dangling_output_link_is_left_intact(tmp_path):
-    source = tmp_path / "input.csv"
-    source.write_text("Name\nJane Smith\n")
-    link = tmp_path / "latest.csv"
-    target = tmp_path / "missing.csv"
-    link.symlink_to(target)
-    with pytest.raises(FileNotFoundError):
-        clean_csv(source, link)
-    assert link.is_symlink()
-    assert not target.exists()
-
-
 @pytest.mark.parametrize(
     ("record", "error"),
     [
@@ -176,15 +106,11 @@ def test_dangling_output_link_is_left_intact(tmp_path):
         ('"Jane Smith,001\nAlex Jones,002', csv.Error),
     ],
 )
-def test_malformed_record_never_replaces_previous_export(tmp_path, record, error):
+def test_malformed_record_stops_the_export(tmp_path, record, error):
     src = tmp_path / "names.csv"
     src.write_text(f"Name,uniqid\nAlex Hall,000\n{record}\n")
-    dst = tmp_path / "result.csv"
-    dst.write_bytes(b"previous")
     with pytest.raises(error):
-        clean_csv(src, dst, chunk_size=1)
-    assert dst.read_bytes() == b"previous"
-    assert set(tmp_path.iterdir()) == {src, dst}
+        clean_csv(src, tmp_path / "result.csv", chunk_size=1)
 
 
 def test_quoted_commas_newlines_and_empty_fields_survive(tmp_path):

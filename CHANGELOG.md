@@ -4,8 +4,8 @@ All notable changes to Nom de Broom are documented in this file.
 
 ## Unreleased
 
-- Preserve existing exports if CSV processing fails and reject input and
-  output paths that refer to the same file.
+- Reject input and output paths that refer to the same file, and check the
+  parser name before opening the output.
 - Keep source IDs and name fields. Use distinct headings for generated
   fields on collisions and reject duplicate input headings.
 

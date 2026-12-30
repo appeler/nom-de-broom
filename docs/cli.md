@@ -25,7 +25,7 @@ Options:
 
 ## Python streaming API
 
-- **`clean_csv(infile, outfile, ...)`** reads `infile`
+- **`clean_csv(infile, outfile, ...)`** streams `infile` directly to `outfile`
   in chunks of `chunk_size` rows and returns the number of rows written (`int`).
   Pass `include_all=True` (`--all`) for strictly `O(chunk_size)` memory.
   Default deduplication retains `O(unique keys)` seen tuples in memory.
@@ -49,21 +49,15 @@ for row in iter_clean_csv("voters.csv", col="Name"):
 
 ## Files and column names
 
-The command and `clean_csv` write a temporary file in the destination directory.
-They replace the destination only after the last row is written and the file
-closes successfully. The input and output must be different files, even if
-they have different paths. An output symlink must point to an existing file. The cleaner
-replaces the target and leaves the link intact. On POSIX systems, an existing destination keeps its
-read, write and execute permission bits. New exports are private to their
-owner. Replacement creates a new file, so ownership and custom access
-control lists may change.
+The input and output must be different files. If a run stops partway, the
+output keeps the rows written so far.
 
 Each input header must be unique. Both CSV helpers use Python's strict CSV
 reader. They fill missing trailing fields with empty strings.
 For example, under `Name,uniqid`, write `"Smith, Jane",001` to keep the comma
 inside the name or `Jane Smith,` to leave the ID empty. An unquoted extra
-comma that adds a field or an unterminated quote stops the export and leaves
-the previous file intact.
+comma that adds a field or an unterminated quote stops the export with an
+error.
 
 Both CSV helpers keep the source columns.
 If an input column has the same name as a generated field, the generated

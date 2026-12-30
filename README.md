@@ -108,8 +108,7 @@ print(cascade.last_batch_stats)
 
 ### CSV output
 
-`clean_csv` replaces the destination only after the entire CSV has been written.
-It preserves input columns. If the input already has a `uniqid`, the new row
+`clean_csv` preserves input columns. If the input already has a `uniqid`, the new row
 numbers appear in `ParsedID`. See the [CSV guide](https://github.com/appeler/nom-de-broom/blob/master/docs/cli.md) for other
 overlapping headers.
 
