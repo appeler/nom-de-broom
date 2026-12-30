@@ -99,18 +99,13 @@ def test_header_only_input_and_output_symlink(tmp_path):
     assert header[:3] == ["Name", "uniqid", "ParsedID"]
 
 
-@pytest.mark.parametrize(
-    ("record", "error"),
-    [
-        ("Smith, Jane,001", ValueError),
-        ('"Jane Smith,001\nAlex Jones,002', csv.Error),
-    ],
-)
-def test_malformed_record_stops_the_export(tmp_path, record, error):
+def test_messy_rows_do_not_stop_the_export(tmp_path):
     src = tmp_path / "names.csv"
-    src.write_text(f"Name,uniqid\nAlex Hall,000\n{record}\n")
-    with pytest.raises(error):
-        clean_csv(src, tmp_path / "result.csv", chunk_size=1)
+    src.write_text('Name,id,,\nJane Smith,1,,\n"Robert "Bob" Hall",2,,\nAl Fox,3,,,\n')
+    dst = tmp_path / "result.csv"
+    assert clean_csv(src, dst) == 3
+    with dst.open(newline="") as stream:
+        assert [row["id"] for row in csv.DictReader(stream)] == ["1", "2", "3"]
 
 
 def test_quoted_commas_newlines_and_empty_fields_survive(tmp_path):

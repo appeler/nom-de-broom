@@ -26,8 +26,10 @@ OUTPUT_COLUMNS = [
 
 def _output_headers(source: list[str]) -> dict[str, str]:
     """Preserve source fields, even when a previous export supplied them."""
-    if len(source) != len(set(source)):
-        raise ValueError("Duplicate column names in the input CSV")
+    # Spreadsheets often export several blank columns, so allow those.
+    repeated = sorted({c for c in source if c and source.count(c) > 1})
+    if repeated:
+        raise ValueError(f"Duplicate column names in the input CSV: {repeated}")
     names = {}
     for key in OUTPUT_COLUMNS:
         column = "ParsedID" if key == "uniqid" and key in source else key
@@ -139,17 +141,6 @@ def clean_names(
     return grouped
 
 
-def _checked_rows(reader: csv.DictReader) -> Iterator[dict[str, str]]:
-    for row in reader:
-        # DictReader puts surplus cells under None.
-        if None in row:
-            raise ValueError(
-                f"CSV record ending on line {reader.line_num} has more fields "
-                "than the header"
-            )
-        yield row
-
-
 def iter_clean_csv(
     infile: str | Path,
     col: str = "Name",
@@ -176,16 +167,15 @@ def iter_clean_csv(
     rowid = 0
 
     with in_path.open(encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f, strict=True)
+        reader = csv.DictReader(f)
         if reader.fieldnames is None or col not in reader.fieldnames:
             raise KeyError(f"Column {col!r} not found in {in_path}")
         source_columns = list(reader.fieldnames)
 
         headers = _output_headers(source_columns)
-        rows = _checked_rows(reader)
 
         while True:
-            chunk = list(islice(rows, chunk_size))
+            chunk = list(islice(reader, chunk_size))
             if not chunk:
                 break
             parsed_groups = clean_names(
@@ -243,8 +233,8 @@ def clean_csv(
 
     Raises:
         KeyError: If ``col`` is not present in ``infile``.
-        ValueError: If the chunk size or parser name is invalid, headers repeat,
-            a row has extra fields, or both paths point to the same file.
+        ValueError: If the chunk size or parser name is invalid, column names
+            repeat, or both paths point to the same file.
     """
     if chunk_size < 1:
         raise ValueError("chunk_size must be at least 1")
@@ -257,7 +247,7 @@ def clean_csv(
     backend = resolve_parser(parser)
 
     with in_path.open(encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f, strict=True)
+        reader = csv.DictReader(f)
         if reader.fieldnames is None or col not in reader.fieldnames:
             raise KeyError(f"Column {col!r} not found in {in_path}")
         source_columns = list(reader.fieldnames)

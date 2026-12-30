@@ -52,12 +52,9 @@ for row in iter_clean_csv("voters.csv", col="Name"):
 The input and output must be different files. If a run stops partway, the
 output keeps the rows written so far.
 
-Each input header must be unique. Both CSV helpers use Python's strict CSV
-reader. They fill missing trailing fields with empty strings.
-For example, under `Name,uniqid`, write `"Smith, Jane",001` to keep the comma
-inside the name or `Jane Smith,` to leave the ID empty. An unquoted extra
-comma that adds a field or an unterminated quote stops the export with an
-error.
+Column names must be unique, though blank ones may repeat. Quote any name that
+contains a comma, as in `"Smith, Jane",001`. Missing trailing fields become
+empty strings.
 
 Both CSV helpers keep the source columns.
 If an input column has the same name as a generated field, the generated
