@@ -2,6 +2,13 @@
 
 All notable changes to Nom de Broom are documented in this file.
 
+## Unreleased
+
+- Reject input and output paths that refer to the same file, and check the
+  parser name before opening the output.
+- Keep source IDs and name fields. Use distinct headings for generated
+  fields on collisions and reject duplicate input headings.
+
 ## [0.3.0] - 2026-12-01
 
 ### First PyPI release
