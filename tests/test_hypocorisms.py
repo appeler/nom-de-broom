@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -14,6 +14,9 @@ from nom_de_broom import (
     iter_clean_csv,
     load_hypocorism_table,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_default_nicknames_for_english_and_spanish_canonicals() -> None:

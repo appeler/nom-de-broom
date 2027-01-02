@@ -18,12 +18,12 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Text Processing",
     "Topic :: Utilities",
 ]
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 dependencies = [
     "nameparser>=3.0",
 ]
@@ -82,7 +82,7 @@ exclude = '\.venv|tests|docs|scripts'
 
 [tool.ruff]
 line-length = 88
-target-version = "py313"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "C4", "UP", "N", "SIM", "RUF", "PTH", "RET", "PIE", "ARG"]
