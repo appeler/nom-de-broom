@@ -4,6 +4,10 @@ All notable changes to Nom de Broom are documented in this file.
 
 ## Unreleased
 
+## [0.4.0] - 2027-01-02
+
+- Require Python 3.14 or later. Users of earlier Python versions can stay on 0.3.0.
+
 - Reject input and output paths that refer to the same file, and check the
   parser name before opening the output.
 - Keep source IDs and name fields. Use distinct headings for generated

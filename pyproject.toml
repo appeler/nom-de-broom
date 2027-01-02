@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "nom-de-broom"
-version = "0.3.0"
+version = "0.4.0"
 description = "Clean, parse and deduplicate messy lists of people's names in Python or from CSV files"
 readme = "README.md"
 license = "MIT"
