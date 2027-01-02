@@ -1,11 +1,14 @@
 """Relationship labels in electoral records should yield one row per candidate."""
 
 import csv
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from nom_de_broom import clean_csv, clean_name, clean_names, normalize_raw_name
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.mark.parametrize("split_joint", [True, False])
