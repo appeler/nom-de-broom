@@ -52,7 +52,10 @@ for row in iter_clean_csv("voters.csv", col="Name"):
 The input and output must be different files. If a run stops partway, the
 output keeps the rows written so far.
 
-Column names must be unique, though blank ones may repeat. Quote any name that
+Column names must be unique, though empty ones may repeat. The first empty
+heading stays blank. Each later empty heading gets a name such as `Column3` for the
+third column. If that name is taken, the number increases until it is free.
+Quote any name that
 contains a comma, as in `"Smith, Jane",001`. Missing trailing fields become
 empty strings.
 

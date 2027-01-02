@@ -118,3 +118,17 @@ def test_quoted_commas_newlines_and_empty_fields_survive(tmp_path):
         "a\nb",
     )
     assert (second["uniqid"], second["Note"]) == ("002", "")
+
+
+def test_repeated_blank_headers_preserve_each_value(tmp_path):
+    src = tmp_path / "names.csv"
+    src.write_text("Name,,,Column3\nJane Smith,A,B,C\n")
+    dst = tmp_path / "result.csv"
+    assert clean_csv(src, dst) == 1
+    with dst.open(newline="") as stream:
+        header, row = csv.reader(stream)
+    assert row[:4] == ["Jane Smith", "A", "B", "C"]
+    assert header[:4] == ["Name", "", "Column4", "Column3"]
+    (record,) = iter_clean_csv(src)
+    assert record[""] == "A"
+    assert record["Column4"] == "B"
