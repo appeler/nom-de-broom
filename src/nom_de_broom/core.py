@@ -24,9 +24,20 @@ OUTPUT_COLUMNS = [
 ]
 
 
+def _source_headers(source: list[str]) -> list[str]:
+    """Give repeated blank headings distinct keys before DictReader reads a row."""
+    names = source.copy()
+    for index, name in enumerate(source):
+        if not name and index != source.index(""):
+            number = index + 1
+            while f"Column{number}" in names:
+                number += 1
+            names[index] = f"Column{number}"
+    return names
+
+
 def _output_headers(source: list[str]) -> dict[str, str]:
     """Preserve source fields, even when a previous export supplied them."""
-    # Spreadsheets often export several blank columns, so allow those.
     repeated = sorted({c for c in source if c and source.count(c) > 1})
     if repeated:
         raise ValueError(f"Duplicate column names in the input CSV: {repeated}")
@@ -170,8 +181,9 @@ def iter_clean_csv(
         reader = csv.DictReader(f)
         if reader.fieldnames is None or col not in reader.fieldnames:
             raise KeyError(f"Column {col!r} not found in {in_path}")
-        source_columns = list(reader.fieldnames)
+        source_columns = _source_headers(list(reader.fieldnames))
 
+        reader.fieldnames = source_columns
         headers = _output_headers(source_columns)
 
         while True:
@@ -250,7 +262,7 @@ def clean_csv(
         reader = csv.DictReader(f)
         if reader.fieldnames is None or col not in reader.fieldnames:
             raise KeyError(f"Column {col!r} not found in {in_path}")
-        source_columns = list(reader.fieldnames)
+        source_columns = _source_headers(list(reader.fieldnames))
         fieldnames = [*source_columns, *_output_headers(source_columns).values()]
 
     row_iter = iter_clean_csv(
